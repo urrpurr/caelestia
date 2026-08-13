@@ -102,7 +102,9 @@ CustomMouseArea {
         const dragY = y - dragStart.y;
 
         if (fullscreen) {
-            root.panels.osd.hovered = inRightPanel(panels.osdWrapper, x, y);
+            // Fork: no hover-reveal for the OSD (fires when crossing monitors);
+            // it still appears on volume/brightness changes.
+            root.panels.osd.hovered = false;
             return;
         }
 
