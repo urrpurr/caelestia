@@ -27,9 +27,10 @@ ClipRect {
     property real blur: onSpecial ? 1 : 0
 
     implicitWidth: Tokens.sizes.bar.innerWidth
-    implicitHeight: groups.implicitHeight + Tokens.padding.extraSmall * 2
+    implicitHeight: groups.implicitHeight
 
-    color: Colours.tPalette.surfaceContainer
+    // Custom: no shared background; each screen group draws its own pill below
+    color: "transparent"
     radius: Tokens.rounding.full
 
     Item {
@@ -45,17 +46,17 @@ ClipRect {
             blurMax: 32
         }
 
-        // One group per screen: monitor header, then that screen's workspaces.
-        // Filled accent capsule = focused screen's active workspace; outline ring = other screens' active one.
+        // One pill per screen (leftmost screen on top), no header. The pill of the screen this bar
+        // is on gets a faint accent tint. Filled accent capsule = focused screen's active workspace;
+        // outline ring = other screens' active one.
         ColumnLayout {
             id: groups
 
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: Tokens.padding.extraSmall
 
-            spacing: 0
+            spacing: Tokens.padding.small
 
             Repeater {
                 model: root.monitorsByPos.length
@@ -75,8 +76,13 @@ ClipRect {
                     }
 
                     Layout.fillWidth: true
-                    Layout.topMargin: index > 0 ? Tokens.padding.small : 0
-                    implicitHeight: header.implicitHeight + list.layoutHeight
+                    implicitHeight: list.layoutHeight + Tokens.padding.extraSmall * 2
+
+                    StyledRect {
+                        anchors.fill: parent
+                        radius: Tokens.rounding.full
+                        color: group.isThisScreen ? Qt.tint(Colours.tPalette.surfaceContainer, Qt.alpha(Colours.palette.primary, 0.12)) : Colours.tPalette.surfaceContainer
+                    }
 
                     StyledRect {
                         visible: group.activeItem !== null
@@ -98,30 +104,13 @@ ClipRect {
                         }
                     }
 
-                    RowLayout {
-                        id: header
-
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 0
-
-                        MaterialIcon {
-                            text: "monitor"
-                            color: group.isThisScreen ? Colours.palette.primary : Colours.palette.outline
-                        }
-
-                        StyledText {
-                            text: group.index.toString()
-                            color: group.isThisScreen ? Colours.palette.primary : Colours.palette.outline
-                            font: Tokens.font.label.small
-                        }
-                    }
-
                     LazyListView {
                         id: list
 
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.top: header.bottom
+                        anchors.top: parent.top
+                        anchors.margins: Tokens.padding.extraSmall
                         implicitHeight: contentHeight
 
                         spacing: 0
@@ -136,7 +125,8 @@ ClipRect {
                             ws: modelData
                             monitor: group.mon
                             monFocused: group.monFocused
-                            showNumber: true
+                            // Number comes from the stock Text display (empty labels in shell.json)
+                            showNumber: false
 
                             displayType: Config.bar.workspaces.displayType
                             showWindows: Config.bar.workspaces.showWindows
