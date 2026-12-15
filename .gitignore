@@ -4,3 +4,7 @@
 build/
 .cache/
 logs
+fork-pkg/src/
+fork-pkg/pkg/
+fork-pkg/caelestia-shell-git/
+fork-pkg/*.pkg.tar.zst

@@ -1,6 +1,7 @@
 #include "sessionmanager.hpp"
 
 #include <qdbusconnection.h>
+#include <qdbusextratypes.h>
 #include <qdbuserror.h>
 #include <qdbusmessage.h>
 #include <qdbuspendingcall.h>
@@ -50,14 +51,35 @@ SessionManager::SessionManager(QObject* parent)
     if (!ok)
         qCWarning(lcSessionManager) << "Failed to connect to PrepareForSleep signal:" << bus->lastError().message();
 
+    // fork: resolve OUR session by XDG_SESSION_ID (inherited from the compositor), never logind "auto".
+    // From outside a session scope (the shell runs in a user-service cgroup under uwsm), "auto" falls back to
+    // the user's logind "Display" session, and logind does NOT re-elect Display when uwsm SetType()s the tty1
+    // session to wayland (systemd 262 session_set_type). With a text login on tty2 made BEFORE Hyprland
+    // starts, "auto" = tty2's session and every `loginctl lock-session` for the desktop is ignored: no lock,
+    // screens on all night (2026-12-14/15 incident). Do NOT revert to "auto".
+    const auto sessionId = qEnvironmentVariable("XDG_SESSION_ID");
     auto sessionMsg = QDBusMessage::createMethodCall(k_loginService, k_loginPath, k_loginIface, u"GetSession"_s);
-    sessionMsg.setArguments({ u"auto"_s });
+    sessionMsg.setArguments({ sessionId.isEmpty() ? u"auto"_s : sessionId });
     const QDBusReply<QDBusObjectPath> sessionReply = bus->call(sessionMsg);
     if (!sessionReply.isValid()) {
         qCWarning(lcSessionManager) << "Failed to get session path:" << sessionReply.error().message();
         return;
     }
     m_sessionPath = sessionReply.value().path();
+
+    // A shell launched from a text VT (e.g. `caelestia shell -d` typed on tty2) inherits THAT session's id.
+    // Say so loudly; relaunch through the compositor instead (see ~/.config/hypr/CLAUDE.md recovery ladder).
+    auto typeMsg = QDBusMessage::createMethodCall(
+        k_loginService, m_sessionPath, u"org.freedesktop.DBus.Properties"_s, u"Get"_s);
+    typeMsg.setArguments({ k_sessionIface, u"Type"_s });
+    const QDBusReply<QDBusVariant> typeReply = bus->call(typeMsg);
+    const auto type = typeReply.isValid() ? typeReply.value().variant().toString() : QString();
+    if (type == u"wayland"_s || type == u"x11"_s)
+        qCInfo(lcSessionManager) << "Listening for logind Lock on" << m_sessionPath << "(type" << type << ")";
+    else
+        qCWarning(lcSessionManager) << "logind session" << m_sessionPath << "is type" << type
+                                    << "- not the graphical session; lock requests for the desktop will be missed."
+                                    << "Relaunch the shell via the compositor (hyprctl dispatch exec).";
 
     ok = bus->connect(k_loginService, m_sessionPath, k_sessionIface, u"Lock"_s, this, SLOT(handleLockRequested()));
     if (!ok)

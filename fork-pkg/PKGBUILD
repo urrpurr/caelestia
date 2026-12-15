@@ -1,0 +1,61 @@
+# FORK PACKAGE — builds caelestia-shell-git (compiled C++ plugin + QML copy) from
+# urrpurr/caelestia branch `custom`, NOT from upstream caelestia-dots/shell.
+# Why (2026-12-15): the fork patches the plugin (sessionmanager.cpp: logind session
+# by XDG_SESSION_ID, never "auto" — screens-on-all-night incident). The AUR package
+# would silently drop that patch on the next `yay -S caelestia-shell-git`.
+# NEVER rebuild from the AUR PKGBUILD again; build from HERE:
+#   cd ~/.config/quickshell/caelestia/fork-pkg && makepkg -si --cleanbuild
+# (needs a real tty for sudo/pacman). Builds what is PUSHED to fork/custom —
+# push first. Same pkgname, so the IgnorePkg hold in /etc/pacman.conf still applies
+# and yay never replaces it with the AUR build.
+# Derived from the AUR caelestia-shell-git PKGBUILD (maintainer Soramane); keep
+# depends in sync with it when upstream adds one.
+
+_pkgname='caelestia-shell'
+pkgname="$_pkgname-git"
+pkgver=2.5.0.r62.gfd630ff
+pkgrel=1
+pkgdesc='The desktop shell for the Caelestia dotfiles (urrpurr fork, branch custom)'
+arch=('x86_64')
+url='https://github.com/urrpurr/caelestia'
+license=('GPL-3.0-only')
+depends=(
+    'caelestia-cli' 'quickshell-git' 'glibc' 'gcc-libs'
+    'ddcutil' 'brightnessctl'
+    'libcava' 'networkmanager' 'lm_sensors' 'aubio' 'libpipewire' 'libqalculate' 'power-profiles-daemon'
+    'ttf-material-symbols-variable' 'ttf-rubik-vf' 'ttf-cascadia-code-nerd'
+    'qt6-base' 'qt6-declarative' 'qt6-imageformats' 'qt6-multimedia' 'qt6-m3shapes-git'
+    'swappy' 'fish' 'bash'
+)
+optdepends=(
+    'asdbctl: controlling the brightness of Apple Studio Displays'
+    'fprintd: fingerprint unlock for the lock screen'
+    'howdy-next: face unlock for the lock screen'
+)
+makedepends=('git' 'cmake' 'ninja' 'qt6-shadertools')
+provides=($_pkgname)
+conflicts=($_pkgname)
+source=("$pkgname::git+https://github.com/urrpurr/caelestia.git#branch=custom")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "${srcdir}/${pkgname}"
+    # tags come from upstream; the fork's clone may lack them -> fall back to r<count>.g<sha>
+    git describe --long --tags --abbrev=7 2>/dev/null | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g' \
+        || printf '0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+    cd "${srcdir}/${pkgname}"
+    cmake -B build -G Ninja \
+        -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DCMAKE_INSTALL_PREFIX=/ \
+        -DDISTRIBUTOR="urrpurr fork (package: $pkgname)"
+    cmake --build build
+}
+
+package() {
+    cd "${srcdir}/${pkgname}"
+    DESTDIR="$pkgdir" cmake --install build
+    install -Dm644 LICENSE "$pkgdir"/usr/share/licenses/$_pkgname/LICENSE
+}
