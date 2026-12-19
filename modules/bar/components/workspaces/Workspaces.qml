@@ -19,7 +19,7 @@ ClipRect {
     required property bool fullscreen
 
     readonly property HyprlandMonitor monitor: Hypr.monitorFor(screen)
-    readonly property bool onSpecial: monitor?.lastIpcObject.specialWorkspace?.name !== ""
+    readonly property bool onSpecial: !!Hypr.specialWorkspaceFor(monitor)
 
     // Custom: every screen's workspaces, grouped per screen (upstream's shown/showUnoccupied/perMonitor
     // windowing doesn't apply). Monitors sorted by physical x position, so index 0 is the leftmost screen.
@@ -67,13 +67,14 @@ ClipRect {
 
                     required property int index
                     readonly property HyprlandMonitor mon: root.monitorsByPos[index] ?? null
-                    readonly property var wsIds: Hypr.workspaces.values.filter(w => w.monitor === group.mon && !w.name.startsWith("special")).map(w => w.id).sort((a, b) => a - b)
-                    readonly property int activeWsId: mon?.activeWorkspace?.id ?? -1
+                    // Numbered workspaces only, same predicate as upstream (address is "1", "2", ... since Hyprland 0.57)
+                    readonly property var wsAddresses: Hypr.workspaces.values.filter(w => w.monitor === group.mon && Number.isInteger(Number(w.address))).map(w => w.address).sort((a, b) => Number(a) - Number(b))
+                    readonly property string activeWsAddress: mon?.activeWorkspace?.address ?? ""
                     readonly property bool isThisScreen: root.monitor === mon
                     readonly property bool monFocused: Hypr.focusedMonitor === mon
                     readonly property Workspace activeItem: {
                         CUtils.dependency(list.itemsDirty);
-                        return list.itemAtIndex(wsIds.indexOf(activeWsId)) as Workspace;
+                        return list.itemAtIndex(wsAddresses.indexOf(activeWsAddress)) as Workspace;
                     }
 
                     Layout.fillWidth: true
@@ -118,11 +119,11 @@ ClipRect {
                         removeDuration: Tokens.anim.durations.expressiveDefaultEffects
 
                         model: ScriptModel {
-                            values: group.wsIds
+                            values: group.wsAddresses
                         }
 
                         delegate: Workspace {
-                            activeWsId: group.activeWsId
+                            activeWsAddress: group.activeWsAddress
                             ws: modelData
                             monitor: group.mon
                             monFocused: group.monFocused
@@ -149,7 +150,7 @@ ClipRect {
                             const ws = (list.itemAt(event.x, event.y) as Workspace)?.ws;
                             if (!ws)
                                 return;
-                            if (Hypr.activeWsId !== ws)
+                            if (Hypr.focusedWorkspace?.address !== ws)
                                 Hypr.focusWorkspace(ws);
                             else
                                 Hypr.toggleSpecial("special");
