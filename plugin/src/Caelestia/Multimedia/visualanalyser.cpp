@@ -81,14 +81,13 @@ void VisualAnalyser::analyseProvider(const QUrl& url) {
             QSize size;
             return media::analyseImage(provider->requestImage(id, &size, k_providerSize));
         }));
-    } else if (base->imageType() == QQmlImageProviderBase::Pixmap) {
-        auto* const provider = static_cast<QQuickImageProvider*>(base);
-        QSize size;
-        auto image = provider->requestPixmap(id, &size, k_providerSize).toImage();
-        apply(QtConcurrent::run([image = std::move(image)] {
-            return media::analyseImage(image);
-        }));
     }
+    // fork: Pixmap providers (quickshell's image://icon) are NOT analysed. Upstream called
+    // provider->requestPixmap() here on the GUI thread while Qt's pixmap reader thread calls the
+    // same provider for the Image that shows the icon; QIcon theme loading is not thread-safe.
+    // Failure signature: SIGSEGV within seconds of start, stack QPlatformPixmap::fromFile <-
+    // QIcon::pixmap <- IconImageProvider::requestPixmap (2026-12-21, upstream #2241).
+    // Cost: themed icons get no dominant-colour analysis. Drop this once upstream fixes it.
 }
 
 void VisualAnalyser::apply(QFuture<media::Analysis> future) {
