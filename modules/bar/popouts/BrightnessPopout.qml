@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Caelestia.Config
+import Caelestia.Scheme
 import Caelestia.I18n
 import qs.components
 import qs.components.controls
